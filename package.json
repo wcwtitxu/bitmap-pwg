@@ -1,0 +1,22 @@
+{
+  "name": "bitmap-to-pwg",
+  "version": "1.0.2",
+  "description": "image (bitmap) to image/pwg-raster",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": {
+    "name": "junhailin",
+    "email": "78423497@qq.com",
+    "url": ""
+  },
+  "license": "MIT",
+  "keywords": [
+    "pwg",
+    "pwg-raster",
+    "image",
+    "ipp",
+    "print"
+  ]
+}
