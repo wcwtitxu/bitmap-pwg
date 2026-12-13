@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { BytesInputStream } = require('./bytes-stream');
 const { PwgReader } = require('./pwg-reader');
-const { encodePWG, ColorSpace } = require('./index');
+const { encodePages, ColorSpace } = require('./index');
 const { PDLColorSpace } = require('./pdl-colorspace');
 
 const DPI = 300;
@@ -36,14 +36,15 @@ function main() {
     const width = 5;
     const height = 6;
     */
-    let bitmap = fs.readFileSync("./res/300dpi-bitmap-base64.txt");
+    let bitmap = fs.readFileSync("../300dpi-bitmap-base64.txt");
     bitmap = bitmap.toString();
     bitmap = Buffer.from(bitmap, 'base64');
     
     const width = 2480;
     const height = 3508;
     
-    let pwgBytes = encodePWG(width, height, ColorSpace.Rgb, (x, y) => {
+    
+    const getPixelData = (x, y) => {
         const pixel = x + y * width;
         const i = pixel * 3;
         return {
@@ -51,9 +52,10 @@ function main() {
             g: bitmap[i + 1],
             b: bitmap[i + 2],
         }
-    }, 300);
+    };
+    let pwgBytes = encodePages([{ width, height, getPixelData }, { width, height, getPixelData, rotated:true }], ColorSpace.GRAY, 300);
 
-    fs.writeFileSync('./res/300dpi.pwg', pwgBytes);
+    fs.writeFileSync('./res/2page-300dpi.pwg', pwgBytes);
 
     // pwgBytes = fs.readFileSync('./document-a4-srgb-8-150dpi.pwg');
 
@@ -140,4 +142,4 @@ function decode() {
     page.render(0, height, PDLColorSpace.Rgb, buf);
 }
 
-decode();
+main();

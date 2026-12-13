@@ -10,71 +10,71 @@ const WHITE_BYTE = 0xFF;
 
 /** Swap two chunks in a byte array based on their absolute locations. */
 function swap(buf, pos1, pos2, size) {
-    if (size == 1) {
-        let swapped = buf[pos1];
+    if (size === 1) {
+        const t = buf[pos1];
         buf[pos1] = buf[pos2];
-        buf[pos2] = swapped;
-    } else {
-        const array = buf.slice(pos1, pos1 + size);
-        buf.copy(buf, pos1, pos2, pos2 + size)
-        array.copy(buf, pos2, 0, size);
+        buf[pos2] = t;
+        return;
     }
+    const tmp = Buffer.allocUnsafe(size);
+    buf.copy(tmp, 0, pos1, pos1 + size);
+    buf.copy(buf, pos1, pos2, pos2 + size);
+    tmp.copy(buf, pos2, 0, size);
+}
+
+
+
+function getHeight(buf, width, bytesPerPixel) {
+    const total = buf.byteLength;
+    const rowBytes = width * bytesPerPixel;
+    if (total % rowBytes !== 0) {
+        throw new Error('buffer length not aligned: cannot split into full rows');
+    }
+    return total / rowBytes;
 }
 
 /** Rotate the pixels in this byte array 180 degrees. */
 function rotate180(buf, width, bytesPerPixel) {
-    let height = size / (width * bytesPerPixel);
-    for (let y = 0; y < (height / 2); y++) {
-        for (let x = 0;  x < width; x++) {
-            swap(
-                buf,
-                (y * width + x) * bytesPerPixel,
-                (((height - y) * width) - x - 1) * bytesPerPixel,
-                bytesPerPixel
-            );
-        }
-    }
-    // If height is odd then we have to also flip the middle line end-to-end
-    let middle = height / 2
-    if (middle % 2 != 0) {
-        for (let x = 0; x < width / 2; x ++) {
-            swap(
-                buf,
-                (middle * width + x) * bytesPerPixel,
-                ((middle * width + width - x - 1) * bytesPerPixel),
-                bytesPerPixel
-            );
-        }
-    }
+  // 第一步：上下翻转（flipY）
+  flipY(buf, width, bytesPerPixel);
+  // 第二步：每行左右翻转（flipX）
+  flipX(buf, width, bytesPerPixel);
 }
+
 
 /** Rotate the pixels in this even-height byte array 180 degrees. */
 function flipX(buf, width, bytesPerPixel) {
-    let height = size / (width * bytesPerPixel);
+    const height = getHeight(buf, width, bytesPerPixel);
+    const rowBytes = width * bytesPerPixel;
+    const halfX = Math.floor(width / 2);
+
     for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width / 2; x ++) {
-            swap(
-                buf,
-                (y * width + x) * bytesPerPixel,
-                ((y * width + width - x - 1) * bytesPerPixel),
-                bytesPerPixel
-            );
+        const rowStart = y * rowBytes;
+        for (let x = 0; x < halfX; x++) {
+            const left = rowStart + x * bytesPerPixel;
+            const right = rowStart + (width - 1 - x) * bytesPerPixel;
+            swap(buf, left, right, bytesPerPixel);
         }
     }
 }
 
 /** Rotate the pixels in this even-height byte array 180 degrees. */
 function flipY(buf, width, bytesPerPixel) {
-    let height = size / (width * bytesPerPixel);
-    for (let y = 0; y < (height / 2); y++) {
+    const height = getHeight(buf, width, bytesPerPixel);
+    const rowBytes = width * bytesPerPixel;
+    const half = Math.floor(height / 2);
+
+    for (let y = 0; y < half; y++) {
+        const otherY = height - 1 - y;
         swap(
             buf,
-            y * width * bytesPerPixel,
-            (height - y - 1) * width * bytesPerPixel,
-            width * bytesPerPixel
+            y * rowBytes,
+            otherY * rowBytes,
+            rowBytes
         );
     }
 }
+
 
 
 /** A page whose contents can be rendered to an [IntArray] of pixels. */
@@ -118,10 +118,12 @@ class RenderablePage {
     /** Return a version of this page, but rotated 180 degrees. */
     rotated() {
         const self = this;
-        const newPage = new RenderablePage(this.widthPixels, this.heightPixels);
-        newPage.render = function(yOffset, swathHeight, colorSpace, byteArray) {
-            self.render(yOffset, swathHeight, colorSpace, byteArray);
-            rotate180(byteArray, widthPixels, colorSpace.bytesPerPixel);
+        const widthPixels = this.widthPixels;
+        const heightPixels = this.heightPixels;
+        const newPage = new RenderablePage(widthPixels, heightPixels);
+        newPage.render = function (yOffset, swathHeight, colorSpace, byteArray) {
+            self.render(heightPixels - yOffset - swathHeight, swathHeight, colorSpace, byteArray);
+            rotate180(byteArray, widthPixels, colorSpace);
         };
         return newPage;
     }
@@ -129,10 +131,12 @@ class RenderablePage {
     /** Return a version of this page, but flipped top-to-bottom. */
     flipY() {
         const self = this;
-        const newPage = new RenderablePage(this.widthPixels, this.heightPixels);
-        newPage.render = function(yOffset, swathHeight, colorSpace, byteArray) {
+        const widthPixels = this.widthPixels;
+        const heightPixels = this.heightPixels;
+        const newPage = new RenderablePage(widthPixels, heightPixels);
+        newPage.render = function (yOffset, swathHeight, colorSpace, byteArray) {
             self.render(heightPixels - yOffset - swathHeight, swathHeight, colorSpace, byteArray);
-            flipY(byteArray, widthPixels, colorSpace.bytesPerPixel);
+            flipY(byteArray, widthPixels, colorSpace);
         };
         return newPage;
     }
@@ -140,13 +144,16 @@ class RenderablePage {
     /** Return a version of this page, but flipped left-to-right. */
     flipX() {
         const self = this;
-        const newPage = new RenderablePage(this.widthPixels, this.heightPixels);
-        newPage.render = function(yOffset, swathHeight, colorSpace, byteArray) {
+        const widthPixels = this.widthPixels;
+        const heightPixels = this.heightPixels;
+        const newPage = new RenderablePage(widthPixels, heightPixels);
+        newPage.render = function (yOffset, swathHeight, colorSpace, byteArray) {
             self.render(yOffset, swathHeight, colorSpace, byteArray);
-            flipX(byteArray, widthPixels, colorSpace.bytesPerPixel);
+            flipX(byteArray, widthPixels, colorSpace);
         };
         return newPage;
     }
+
 
     /** Return a blank version of this page (same width/height but all pixels white). */
     blank() {
